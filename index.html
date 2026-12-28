@@ -68,6 +68,7 @@ $('authForm').onsubmit=async e=>{
 
 async function showApp(){
   if(!user)return;
+  await db.from('active_location_shares').delete().eq('user_id',user.id).lt('expires_at',new Date().toISOString());
   $('auth').classList.add('hidden');$('main').classList.remove('hidden');$('userBar').classList.remove('hidden');
   const {data:profile}=await db.from('profiles').select('display_name').eq('id',user.id).maybeSingle();
   const displayName=profile?.display_name||user.user_metadata?.display_name||user.email.split('@')[0];
