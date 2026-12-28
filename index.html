@@ -41,23 +41,154 @@ button,input{font:inherit}button{cursor:pointer;border:0;border-radius:13px;padd
 const SUPABASE_URL="https://jspbsqowzqejervtdcls.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY="sb_publishable_OiH6Re0m7GAVvpV4ex17gw_QXZ6eUb3";
 const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
-const $=id=>document.getElementById(id);let mode='login',user=null,expression='',history=[],watchId=null,stream=null,audioCtx=null,meterFrame=null;
-const readUsers=()=>JSON.parse(localStorage.getItem('sc_demo_users')||'{}');const writeUsers=u=>localStorage.setItem('sc_demo_users',JSON.stringify(u));
+const $=id=>document.getElementById(id);
+let mode='login',user=null,expression='',history=[],watchId=null,stream=null,audioCtx=null,meterFrame=null,locationExpiryTimer=null,locationStartedAt=null;
 function setMode(m){mode=m;$('loginTab').classList.toggle('primary',m==='login');$('signupTab').classList.toggle('primary',m==='signup');$('authSubmit').textContent=m==='login'?'התחברות':'יצירת חשבון';$('password').autocomplete=m==='login'?'current-password':'new-password';$('authMsg').textContent=''}
-$('loginTab').onclick=()=>setMode('login');$('signupTab').onclick=()=>setMode('signup');
-$('authForm').onsubmit=e=>{e.preventDefault();const email=$('email').value.trim().toLowerCase(),password=$('password').value;const users=readUsers();if(mode==='signup'){if(users[email])return $('authMsg').textContent='כבר קיים חשבון עם האימייל הזה';users[email]={password,name:email.split('@')[0]};writeUsers(users)}else if(!users[email]||users[email].password!==password)return $('authMsg').textContent='פרטי ההתחברות אינם נכונים';user={email,name:users[email].name};history=JSON.parse(localStorage.getItem('sc_hist_'+email)||'[]');showApp()};
-function showApp(){$('auth').classList.add('hidden');$('main').classList.remove('hidden');$('userBar').classList.remove('hidden');$('welcome').textContent='שלום, '+user.name;$('history').innerHTML='';renderHistory()}
-function stopAll(){stopLocation();stopMedia()}
-$('logout').onclick=()=>{stopAll();user=null;$('main').classList.add('hidden');$('userBar').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''};
-function render(){ $('expr').textContent=expression;$('result').textContent=expression||'0'}
-function calculate(){if(!expression)return;try{if(!/^[0-9+\-*/().%\s]+$/.test(expression))throw 0;const normalized=expression.replace(/(\d+(?:\.\d+)?)%/g,'($1/100)');const value=Function('"use strict";return ('+normalized+')')();if(!Number.isFinite(value))throw 0;const shown=String(Number(value.toFixed(10)));history.unshift(expression+' = '+shown);history=history.slice(0,20);localStorage.setItem('sc_hist_'+user.email,JSON.stringify(history));expression=shown;render();renderHistory()}catch{ $('result').textContent='שגיאה'}}
-function renderHistory(){if(!history.length){$('history').textContent='עדיין אין חישובים';return}$('history').innerHTML='';history.forEach(x=>{const b=document.createElement('button');b.textContent=x;b.onclick=()=>{expression=x.split(' = ')[0];render()};$('history').append(b)})}
-$('keys').onclick=e=>{const k=e.target.dataset.k;if(!k)return;if(k==='AC')expression='';else if(k==='back')expression=expression.slice(0,-1);else if(k==='=')return calculate();else expression+=k;render()};
-window.addEventListener('keydown',e=>{if($('main').classList.contains('hidden'))return;if(/[0-9.+\-*/()%]/.test(e.key)&&e.key.length===1)expression+=e.key;else if(e.key==='Enter')return calculate();else if(e.key==='Backspace')expression=expression.slice(0,-1);else if(e.key==='Escape')expression='';else return;render()});
-function stopLocation(){if(watchId!==null)navigator.geolocation.clearWatch(watchId);watchId=null;$('locationStatus').textContent='שיתוף מיקום כבוי';$('locStart').disabled=false;$('locStop').disabled=true}
-$('locStart').onclick=()=>{if(!navigator.geolocation)return $('locationStatus').textContent='הדפדפן אינו תומך במיקום';$('locStart').disabled=true;$('locationStatus').textContent='ממתין לאישור מערכת ההפעלה…';watchId=navigator.geolocation.watchPosition(p=>{$('locationStatus').innerHTML='שיתוף פעיל במכשיר זה<br><b>קו רוחב:</b> '+p.coords.latitude.toFixed(5)+' · <b>קו אורך:</b> '+p.coords.longitude.toFixed(5)+'<br><span class="muted">דיוק משוער: '+Math.round(p.coords.accuracy)+' מ׳</span>';$('locStop').disabled=false},err=>{$('locationStatus').textContent='לא ניתן לקבל מיקום: '+err.message;stopLocation()},{enableHighAccuracy:true,maximumAge:10000,timeout:15000});$('locStop').disabled=false};
+$('loginTab').onclick=()=>setMode('login');
+$('signupTab').onclick=()=>setMode('signup');
+
+$('authForm').onsubmit=async e=>{
+  e.preventDefault();
+  const email=$('email').value.trim().toLowerCase(),password=$('password').value;
+  $('authSubmit').disabled=true;$('authMsg').textContent='מתחבר…';
+  try{
+    if(mode==='signup'){
+      const {data,error}=await db.auth.signUp({email,password,options:{data:{display_name:email.split('@')[0]}}});
+      if(error)throw error;
+      if(data.session){user=data.user;await showApp()}
+      else $('authMsg').textContent='נשלח אימייל לאימות החשבון. יש לאשר אותו ואז להתחבר.';
+    }else{
+      const {data,error}=await db.auth.signInWithPassword({email,password});
+      if(error)throw error;
+      user=data.user;await showApp();
+    }
+  }catch(err){$('authMsg').textContent=err.message||'לא ניתן להשלים את הפעולה'}
+  finally{$('authSubmit').disabled=false}
+};
+
+async function showApp(){
+  if(!user)return;
+  $('auth').classList.add('hidden');$('main').classList.remove('hidden');$('userBar').classList.remove('hidden');
+  const {data:profile}=await db.from('profiles').select('display_name').eq('id',user.id).maybeSingle();
+  const displayName=profile?.display_name||user.user_metadata?.display_name||user.email.split('@')[0];
+  const {error:profileError}=await db.from('profiles').upsert({id:user.id,display_name:displayName},{onConflict:'id'});
+  if(profileError)console.error('Profile save failed',profileError);
+  $('welcome').textContent='שלום, '+displayName;
+  const {data:rows,error}=await db.from('calculation_history').select('expression,result').eq('user_id',user.id).order('created_at',{ascending:false}).limit(20);
+  history=error?[]:(rows||[]).map(r=>r.expression+' = '+r.result);
+  $('history').innerHTML='';renderHistory();
+}
+db.auth.onAuthStateChange((event,session)=>{
+  if(event==='SIGNED_OUT'){
+    user=null;stopMedia();watchId=null;
+    $('main').classList.add('hidden');$('userBar').classList.add('hidden');$('auth').classList.remove('hidden');
+  }
+});
+(async()=>{const {data,error}=await db.auth.getSession();if(error){$('authMsg').textContent='לא ניתן לבדוק התחברות';return}if(data.session){user=data.session.user;await showApp()}})();
+
+$('logout').onclick=async()=>{
+  await stopLocation();stopMedia();await db.auth.signOut();user=null;
+  $('main').classList.add('hidden');$('userBar').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value='';
+};
+function render(){$('expr').textContent=expression;$('result').textContent=expression||'0'}
+async function calculate(){
+  if(!expression)return;
+  try{
+    if(!/^[0-9+\-*/().%\s]+$/.test(expression))throw 0;
+    const normalized=expression.replace(/(\d+(?:\.\d+)?)%/g,'($1/100)');
+    const value=Function('"use strict";return ('+normalized+')')();
+    if(!Number.isFinite(value))throw 0;
+    const original=expression,shown=String(Number(value.toFixed(10)));
+    history.unshift(original+' = '+shown);history=history.slice(0,20);
+    const {error}=await db.from('calculation_history').insert({user_id:user.id,expression:original,result:shown});
+    if(error)console.error('History save failed',error);
+    expression=shown;render();renderHistory();
+  }catch{$('result').textContent='שגיאה'}
+}
+function renderHistory(){
+  if(!history.length){$('history').textContent='עדיין אין חישובים';return}
+  $('history').innerHTML='';
+  history.forEach(x=>{const b=document.createElement('button');b.textContent=x;b.onclick=()=>{expression=x.split(' = ')[0];render()};$('history').append(b)});
+}
+$('keys').onclick=e=>{
+  const k=e.target.dataset.k;if(!k)return;
+  if(k==='AC')expression='';
+  else if(k==='back')expression=expression.slice(0,-1);
+  else if(k==='=')return calculate();
+  else expression+=k;
+  render();
+};
+window.addEventListener('keydown',e=>{
+  if($('main').classList.contains('hidden'))return;
+  if(/[0-9.+\-*/()%]/.test(e.key)&&e.key.length===1)expression+=e.key;
+  else if(e.key==='Enter')return calculate();
+  else if(e.key==='Backspace')expression=expression.slice(0,-1);
+  else if(e.key==='Escape')expression='';
+  else return;
+  render();
+});
+
+async function stopLocation(){
+  if(watchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watchId);
+  watchId=null;
+  if(locationExpiryTimer)clearTimeout(locationExpiryTimer);
+  locationExpiryTimer=null;
+  if(user)await db.from('active_location_shares').delete().eq('user_id',user.id);
+  $('locationStatus').textContent='שיתוף מיקום כבוי';$('locStart').disabled=false;$('locStop').disabled=true;
+}
+$('locStart').onclick=()=>{
+  if(!navigator.geolocation)return $('locationStatus').textContent='הדפדפן אינו תומך במיקום';
+  if(!user)return $('locationStatus').textContent='יש להתחבר תחילה';
+  $('locStart').disabled=true;$('locationStatus').textContent='ממתין לאישור המיקום של המכשיר…';
+  locationStartedAt=new Date();const expiresAt=new Date(locationStartedAt.getTime()+15*60*1000);
+  locationExpiryTimer=setTimeout(()=>stopLocation(),15*60*1000);
+  watchId=navigator.geolocation.watchPosition(async p=>{
+    const {error}=await db.from('active_location_shares').upsert({
+      user_id:user.id,latitude:p.coords.latitude,longitude:p.coords.longitude,
+      started_at:locationStartedAt.toISOString(),expires_at:expiresAt.toISOString()
+    },{onConflict:'user_id'});
+    if(error){$('locationStatus').textContent='לא ניתן לשמור את המיקום: '+error.message;await stopLocation();return}
+    $('locationStatus').innerHTML='שיתוף פעיל עד '+expiresAt.toLocaleTimeString('he-IL')+
+      '<br><b>קו רוחב:</b> '+p.coords.latitude.toFixed(5)+' · <b>קו אורך:</b> '+p.coords.longitude.toFixed(5)+
+      '<br><span class="muted">נשמר בחשבונך בלבד. אפשר לעצור בכל רגע.</span>';
+    $('locStop').disabled=false;
+  },err=>{ $('locationStatus').textContent='לא ניתן לקבל מיקום: '+err.message;stopLocation() },
+  {enableHighAccuracy:true,maximumAge:10000,timeout:15000});
+  $('locStop').disabled=false;
+};
 $('locStop').onclick=stopLocation;
-async function startMedia(kind){try{if(!navigator.mediaDevices?.getUserMedia)throw Error('נדרשת גישה דרך HTTPS או localhost');if(stream)stopMedia();stream=await navigator.mediaDevices.getUserMedia({video:kind==='camera',audio:kind==='mic'});if(kind==='camera'){$('video').srcObject=stream;$('video').classList.remove('hidden');$('cameraStatus').textContent='המצלמה פעילה – תצוגה מקדימה מקומית בלבד';$('camStart').disabled=true;$('camStop').disabled=false}else{audioCtx=new AudioContext();const src=audioCtx.createMediaStreamSource(stream),analyser=audioCtx.createAnalyser();analyser.fftSize=256;src.connect(analyser);const data=new Uint8Array(analyser.frequencyBinCount);$('micMeter').classList.remove('hidden');const tick=()=>{analyser.getByteFrequencyData(data);const avg=data.reduce((a,b)=>a+b,0)/data.length;$('micMeter').innerHTML='עוצמת קול: <b>'+Math.round(avg/255*100)+'%</b>';meterFrame=requestAnimationFrame(tick)};tick();$('micStatus').textContent='המיקרופון פעיל – מד עוצמה מקומי בלבד';$('micStart').disabled=true;$('micStop').disabled=false}}catch(err){$('cameraStatus').textContent=kind==='camera'?'לא ניתן להפעיל מצלמה: '+err.message:$('cameraStatus').textContent;$('micStatus').textContent=kind==='mic'?'לא ניתן להפעיל מיקרופון: '+err.message:$('micStatus').textContent;stopMedia()}}
-function stopMedia(){if(meterFrame)cancelAnimationFrame(meterFrame);meterFrame=null;if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;if(audioCtx){audioCtx.close();audioCtx=null}$('video').srcObject=null;$('video').classList.add('hidden');$('cameraStatus').textContent='המצלמה כבויה';$('micStatus').textContent='המיקרופון כבוי';$('micMeter').classList.add('hidden');$('camStart').disabled=false;$('camStop').disabled=true;$('micStart').disabled=false;$('micStop').disabled=true}
-$('camStart').onclick=()=>startMedia('camera');$('micStart').onclick=()=>startMedia('mic');$('camStop').onclick=stopMedia;$('micStop').onclick=stopMedia;window.addEventListener('pagehide',stopAll);
+
+async function startMedia(kind){
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw Error('נדרשת גישה דרך HTTPS או localhost');
+    if(stream)stopMedia();
+    stream=await navigator.mediaDevices.getUserMedia({video:kind==='camera',audio:kind==='mic'});
+    if(kind==='camera'){
+      $('video').srcObject=stream;$('video').classList.remove('hidden');
+      $('cameraStatus').textContent='המצלמה פעילה – תצוגה מקדימה מקומית בלבד';
+      $('camStart').disabled=true;$('camStop').disabled=false;
+    }else{
+      audioCtx=new AudioContext();const src=audioCtx.createMediaStreamSource(stream),analyser=audioCtx.createAnalyser();
+      analyser.fftSize=256;src.connect(analyser);const data=new Uint8Array(analyser.frequencyBinCount);
+      $('micMeter').classList.remove('hidden');
+      const tick=()=>{analyser.getByteFrequencyData(data);const avg=data.reduce((a,b)=>a+b,0)/data.length;$('micMeter').innerHTML='עוצמת קול: <b>'+Math.round(avg/255*100)+'%</b>';meterFrame=requestAnimationFrame(tick)};
+      tick();$('micStatus').textContent='המיקרופון פעיל – מד עוצמה מקומי בלבד';$('micStart').disabled=true;$('micStop').disabled=false;
+    }
+  }catch(err){
+    if(kind==='camera')$('cameraStatus').textContent='לא ניתן להפעיל מצלמה: '+err.message;
+    else $('micStatus').textContent='לא ניתן להפעיל מיקרופון: '+err.message;
+    stopMedia();
+  }
+}
+function stopMedia(){
+  if(meterFrame)cancelAnimationFrame(meterFrame);meterFrame=null;
+  if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;
+  if(audioCtx){audioCtx.close();audioCtx=null}
+  $('video').srcObject=null;$('video').classList.add('hidden');
+  $('cameraStatus').textContent='המצלמה כבויה';$('micStatus').textContent='המיקרופון כבוי';$('micMeter').classList.add('hidden');
+  $('camStart').disabled=false;$('camStop').disabled=true;$('micStart').disabled=false;$('micStop').disabled=true;
+}
+$('camStart').onclick=()=>startMedia('camera');$('micStart').onclick=()=>startMedia('mic');
+$('camStop').onclick=stopMedia;$('micStop').onclick=stopMedia;
+window.addEventListener('pagehide',()=>{stopMedia();if(watchId!==null&&navigator.geolocation)navigator.geolocation.clearWatch(watchId)});
 </script></body></html>
