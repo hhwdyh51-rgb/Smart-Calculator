@@ -1,36 +1,34 @@
 # Smart Calculator
 
-A Hebrew, right-to-left calculator prototype.
+מחשבון בעברית (RTL) עם חשבונות משתמשים דרך Supabase.
 
-## What's included
+## מה כלול
 
-- Calculator with keyboard support and per-browser calculation history.
-- Demo sign-up and sign-in flow.
-- Optional location sharing started by the signed-in user; the browser's location permission prompt is respected.
-- Camera preview and microphone level meter, each started only by an explicit user action.
-- Clear stop controls. Camera and microphone streams are local previews/meters only: they are not recorded, uploaded, or streamed to an administrator.
+- מחשבון עם תמיכה במקלדת.
+- הרשמה והתחברות באמצעות Supabase Auth (לא סיסמאות ב-localStorage).
+- פרופיל משתמש והיסטוריית חישובים פרטית בענן.
+- שיתוף מיקום מרצון: מופעל רק בלחיצה ואישור בדפדפן, עד 15 דקות, ניתן לעצירה בכל רגע. כרגע רק בעל החשבון יכול לקרוא את המיקום שלו.
+- תצוגת מצלמה ומד עוצמת מיקרופון מקומיים בלבד; אינם מוקלטים, מועלים או משודרים.
 
-## Important prototype limitations
+## פרויקט Supabase
 
-This is a front-end demo, not a production user-management system.
+הפרויקט הנפרד נקרא `smart-calculator` (אזור Frankfurt). הטבלאות `profiles`, `calculation_history`, `active_location_shares` מוגנות ב-RLS. אין בקוד מפתח service-role או מפתח סודי; המפתח publishable שבקוד מיועד לשימוש בדפדפן.
 
-- Demo accounts and history are stored in this browser's local storage. They are not secure authentication and are not shared across devices.
-- Location coordinates remain in the current browser session and are not sent to a manager or server.
-- Camera and microphone data never leave the device in this prototype.
-- Browser and operating-system permissions remain in force. A prior permission grant does not authorize covert or continuous capture.
+## פרטיות ואבטחה
 
-Before public launch, connect a secure backend (for example Supabase Auth + database), implement server-side role checks, and add a clear, revocable consent flow. Any location sharing to an administrator should be explicit, visible, purpose-limited, and stoppable by the user. Camera/microphone sharing should require a visible active session and a clear stop control.
+- משתמש יכול לקרוא ולשנות רק את הנתונים ששייכים לחשבון שלו.
+- מיקום לא נאסף ברקע. כל שיתוף דורש פעולה ואישור מפורשים ונפסק לאחר 15 דקות או בלחיצה על עצירה.
+- למנהל אין כרגע גישה למיקומי משתמשים. אין להוסיף גישה כזו בלי תהליך הסכמה ברור, תפקיד מנהל מאומת בצד השרת, ומדיניות פרטיות מתאימה.
+- מצלמה ומיקרופון נשארים מקומיים בלבד.
 
-## Run locally
+## פרסום ב-GitHub Pages
 
-Open index.html in a browser. Camera and microphone access generally require HTTPS or localhost. GitHub Pages can host the static front end after enabling Pages in repository settings.
+נוסף workflow אוטומטי ב-`.github/workflows/deploy-pages.yml`.
+1. פותחים את Settings של המאגר.
+2. בוחרים Pages.
+3. תחת Build and deployment בוחרים **GitHub Actions** כמקור.
+4. לאחר מכן כל push ל-`main` יפעיל פרסום אוטומטי. אפשר גם להפעיל ידנית דרך Actions.
 
-## Deploy with GitHub Pages
+## הערות
 
-1. Open the repository Settings.
-2. Choose Pages.
-3. Under Build and deployment, select Deploy from a branch.
-4. Select main and /(root), then Save.
-5. Wait for the Pages deployment link to appear in Settings → Pages.
-
-Do not use real passwords in this demo.
+לפני שימוש ציבורי יש להגדיר כתובת אתר מורשית ב-Supabase Auth, לבדוק אימות אימייל, להוסיף מדיניות פרטיות ולבצע בדיקות אבטחה. אין להשתמש בסיסמה שמשמשת אותך באתרים אחרים.
