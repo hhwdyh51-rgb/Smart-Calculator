@@ -16,7 +16,7 @@ button,input{font:inherit}button{cursor:pointer;border:0;border-radius:13px;padd
 <div class="tabs"><button id="loginTab" class="primary">התחברות</button><button id="signupTab">הרשמה</button></div>
 <form id="authForm"><div class="field"><label for="email">אימייל</label><input id="email" type="email" autocomplete="username" required></div><div class="field"><label for="password">סיסמה</label><input id="password" type="password" minlength="6" autocomplete="current-password" required></div><button class="primary" style="width:100%" type="submit" id="authSubmit">התחברות</button></form>
 <p id="authMsg" class="muted" aria-live="polite"></p>
-<div class="notice">זוהי גרסת הדגמה: החשבונות נשמרים בדפדפן במכשיר הזה בלבד. אין להזין סיסמה אמיתית או מידע אישי. לפני פרסום לציבור יש לחבר שירות אימות מאובטח.</div>
+<div class="notice">החשבונות מנוהלים באמצעות Supabase Auth. בחרו סיסמה ייחודית. ייתכן שתידרש לחיצה על קישור אימות שנשלח לאימייל.</div>
 </section>
 <section id="main" class="hidden">
 <div class="layout">
@@ -29,14 +29,18 @@ button,input{font:inherit}button{cursor:pointer;border:0;border-radius:13px;padd
 <button data-k="(">(</button><button data-k="0">0</button><button data-k=".">.</button><button class="eq" data-k="=">=</button>
 </div>
 <div class="section"><h2>חישובים אחרונים</h2><div id="history" class="history muted">עדיין אין חישובים</div></div></div>
-<aside class="panel"><h2>שיתוף מרצון</h2>
-<div class="notice">כל שיתוף מופעל רק בלחיצה מפורשת שלך. המיקום מוצג במכשיר הזה בלבד. מצלמה ומיקרופון אינם משודרים או מוקלטים ונעצרים כשיוצאים מהמסך.</div>
+<aside class="panel"><h2>שיתוף מיקום מרצון</h2>
+<div class="notice">שיתוף מיקום נשלח לחשבונך בענן רק לאחר לחיצה ואישור בדפדפן, נמשך עד 15 דקות וניתן לעצירה בכל רגע. כרגע רק בעל החשבון יכול לקרוא את המיקום. מצלמה ומיקרופון נשארים מקומיים ואינם מוקלטים או משודרים.</div>
 <div class="section"><h2>📍 מיקום</h2><div id="locationStatus" class="status">שיתוף מיקום כבוי</div><div class="actions"><button id="locStart" class="good">התחלת שיתוף מיקום</button><button id="locStop" class="danger" disabled>עצירה</button></div></div>
 <div class="section"><h2>📷 מצלמה ותצוגה מקדימה</h2><div id="cameraStatus" class="status">המצלמה כבויה</div><div class="actions"><button id="camStart">הפעלת מצלמה</button><button id="camStop" class="danger" disabled>עצירה</button></div><video id="video" class="video hidden" autoplay playsinline muted></video></div>
 <div class="section"><h2>🎙️ מיקרופון</h2><div id="micStatus" class="status">המיקרופון כבוי</div><div class="actions"><button id="micStart">הפעלת מיקרופון</button><button id="micStop" class="danger" disabled>עצירה</button></div><div id="micMeter" class="status hidden">עוצמת קול: <b>0</b></div></div>
 </aside></div></section>
 <p class="footer">Smart Calculator · גרסת אבטיפוס מקומית</p></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.102.0/dist/umd/supabase.min.js"></script>
 <script>
+const SUPABASE_URL="https://jspbsqowzqejervtdcls.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY="sb_publishable_OiH6Re0m7GAVvpV4ex17gw_QXZ6eUb3";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);
 const $=id=>document.getElementById(id);let mode='login',user=null,expression='',history=[],watchId=null,stream=null,audioCtx=null,meterFrame=null;
 const readUsers=()=>JSON.parse(localStorage.getItem('sc_demo_users')||'{}');const writeUsers=u=>localStorage.setItem('sc_demo_users',JSON.stringify(u));
 function setMode(m){mode=m;$('loginTab').classList.toggle('primary',m==='login');$('signupTab').classList.toggle('primary',m==='signup');$('authSubmit').textContent=m==='login'?'התחברות':'יצירת חשבון';$('password').autocomplete=m==='login'?'current-password':'new-password';$('authMsg').textContent=''}
