@@ -1,0 +1,8 @@
+{
+  "appId": "com.smartcalculator.app",
+  "appName": "Smart Calculator",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
